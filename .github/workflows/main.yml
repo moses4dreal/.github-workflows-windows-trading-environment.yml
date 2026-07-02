@@ -1,0 +1,145 @@
+name: Windows Trading Environment
+
+on:
+  workflow_dispatch:
+
+jobs:
+  trading:
+    runs-on: windows-latest
+    timeout-minutes: 720
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Install Chocolatey Packages
+        shell: powershell
+        run: |
+          Set-ExecutionPolicy Bypass -Scope Process -Force
+
+          choco install git -y
+          choco install python -y
+          choco install 7zip -y
+          choco install notepadplusplus -y
+
+      - name: Install MetaTrader 5
+        shell: powershell
+        run: |
+          $url="https://download.mql5.com/cdn/web/metaquotes.software.corp/mt5/mt5setup.exe"
+          $installer="$env:TEMP\mt5setup.exe"
+
+          Invoke-WebRequest $url -OutFile $installer
+
+          Start-Process `
+            -FilePath $installer `
+            -ArgumentList "/auto" `
+            -Wait
+
+      - name: Locate MT5 Data Folder
+        shell: powershell
+        run: |
+
+          $terminalPath="$env:APPDATA\MetaQuotes\Terminal"
+
+          if(Test-Path $terminalPath)
+          {
+            Write-Host "Terminal folder found."
+
+            Get-ChildItem $terminalPath
+          }
+          else
+          {
+            Write-Host "MT5 folder not found yet."
+          }
+
+      - name: Create Trading Folders
+        shell: powershell
+        run: |
+
+          $root="$env:APPDATA\MetaQuotes\Terminal"
+
+          if(Test-Path $root)
+          {
+
+            Get-ChildItem $root | ForEach-Object {
+
+              $base=$_.FullName
+
+              New-Item "$base\MQL5\Experts" -ItemType Directory -Force
+              New-Item "$base\MQL5\Indicators" -ItemType Directory -Force
+              New-Item "$base\MQL5\Scripts" -ItemType Directory -Force
+              New-Item "$base\MQL5\Libraries" -ItemType Directory -Force
+              New-Item "$base\MQL5\Files" -ItemType Directory -Force
+
+            }
+
+          }
+
+      - name: Copy Repository Trading Files
+        shell: powershell
+        run: |
+
+          $terminal="$env:APPDATA\MetaQuotes\Terminal"
+
+          if(Test-Path $terminal)
+          {
+
+            $target=Get-ChildItem $terminal | Select-Object -First 1
+
+            if(Test-Path ".\Experts")
+            {
+              Copy-Item ".\Experts\*" `
+                "$($target.FullName)\MQL5\Experts" `
+                -Recurse `
+                -Force
+            }
+
+            if(Test-Path ".\Indicators")
+            {
+              Copy-Item ".\Indicators\*" `
+                "$($target.FullName)\MQL5\Indicators" `
+                -Recurse `
+                -Force
+            }
+
+            if(Test-Path ".\Scripts")
+            {
+              Copy-Item ".\Scripts\*" `
+                "$($target.FullName)\MQL5\Scripts" `
+                -Recurse `
+                -Force
+            }
+
+          }
+
+      - name: Display Environment Information
+        shell: powershell
+        run: |
+
+          Write-Host ""
+          Write-Host "======================================="
+          Write-Host " Windows Trading Environment Ready"
+          Write-Host "======================================="
+
+          Write-Host "Computer Name : $env:COMPUTERNAME"
+
+          Write-Host "Windows Version:"
+          Get-ComputerInfo | Select WindowsProductName,WindowsVersion
+
+          Write-Host ""
+          Write-Host "Installed Software"
+
+          git --version
+
+          python --version
+
+      - name: Keep Runner Alive
+        shell: powershell
+        run: |
+
+          for($i=1;$i -le 720;$i++)
+          {
+            Write-Host "Running minute $i of 720"
+
+            Start-Sleep -Seconds 60
+          }
